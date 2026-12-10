@@ -558,7 +558,11 @@ internal sealed class ManagedCall : ISipCall
                                 var capMedia = audMgr.getCaptureDevMedia();
 
                                 audioMedia.startTransmit(playMedia);
-                                capMedia.startTransmit(audioMedia);
+                                // Respect mute: media comes back after un-hold, a line swap or a
+                                // re-INVITE, and reconnecting the mic here un-muted the call
+                                // while the app still showed it muted.
+                                if (!IsMuted)
+                                    capMedia.startTransmit(audioMedia);
 
                                 // Log the actual audio devices in use
                                 try

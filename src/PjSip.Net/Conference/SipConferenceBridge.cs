@@ -174,7 +174,8 @@ internal sealed class SipConferenceBridge : ISipConferenceBridge
                         var playMedia = audMgr.getPlaybackDevMedia();
                         var capMedia = audMgr.getCaptureDevMedia();
                         mc.AudioMedia!.startTransmit(playMedia);
-                        capMedia.startTransmit(mc.AudioMedia!);
+                        if (!mc.IsMuted)
+                            capMedia.startTransmit(mc.AudioMedia!);
                     }
                     catch (Exception ex)
                     {
