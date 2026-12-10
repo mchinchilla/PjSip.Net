@@ -82,7 +82,7 @@ Compatible con **WinForms** · **WPF** · **MAUI** · **Mac Catalyst** · **Cons
 dotnet add package PjSip.Net
 
 # Binarios nativos — instala el de tu plataforma objetivo
-dotnet add package PjSip.Net.Native.Win64        # Windows x64
+dotnet add package PjSip.Net.Native.Win64        # Windows x64 / arm64
 dotnet add package PjSip.Net.Native.MacOS         # macOS x64 / arm64
 dotnet add package PjSip.Net.Native.Android       # Android arm64
 dotnet add package PjSip.Net.Native.iOS           # iOS arm64
@@ -1858,7 +1858,7 @@ graph TB
     end
 
     subgraph Native["PjSip.Net.Native.{Plataforma}"]
-        Win["Win64 — pjsua2.dll"]
+        Win["Win64 — pjsua2.dll (x64 / arm64)"]
         Mac["MacOS — libpjsua2.dylib"]
         And["Android — libpjsua2.so"]
         iOS["iOS — libpjsua2.dylib"]
@@ -1891,7 +1891,8 @@ graph TB
 
 | Plataforma | RID | TLS Backend | Paquete Nativo |
 |---|---|---|---|
-| <img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows" /> | `win-x64` | Schannel | `PjSip.Net.Native.Win64` |
+| <img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows" /> x64 | `win-x64` | Schannel | `PjSip.Net.Native.Win64` |
+| <img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows" /> ARM64 | `win-arm64` | Schannel | `PjSip.Net.Native.Win64` |
 | <img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white" alt="macOS" /> x64 | `osx-x64` | Apple SSL | `PjSip.Net.Native.MacOS` |
 | <img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white" alt="macOS" /> ARM64 | `osx-arm64` | Apple SSL | `PjSip.Net.Native.MacOS` |
 | <img src="https://img.shields.io/badge/Mac_Catalyst-000000?logo=apple&logoColor=white" alt="Mac Catalyst" /> | `osx-arm64` / `osx-x64` | Apple SSL | `PjSip.Net.Native.MacOS` |

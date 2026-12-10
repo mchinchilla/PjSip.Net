@@ -9,9 +9,44 @@ on:
 
 jobs:
   build-windows:
+    # Both legs build on the x64 image: arm64 is cross-compiled with the
+    # x64-hosted ARM64 MSVC toolset (vcvarsall x64_arm64), Platform=ARM64 in
+    # pjproject-vs14.sln. Separate legs keep each pjproject clone's lib\ dirs
+    # single-architecture, which the "Collect pjproject lib paths" glob relies on.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            platform: x64
+            vcvars: x64
+            cl_target: x64
+            pe_machine: '8664 machine (x64)'
+            cl_defs: ''
+          - rid: win-arm64
+            platform: ARM64
+            vcvars: x64_arm64
+            cl_target: ARM64
+            pe_machine: 'AA64 machine (ARM64)'
+            # The solution injects PJ_M_ARM64=1 via pjproject-vs14-common-config.props;
+            # the hand-written cl lines below bypass those props, so pass it here too
+            # (without it config.h's ARM branch leaves PJ_M_NAME undefined).
+            cl_defs: '/DPJ_M_ARM64=1'
     runs-on: windows-2022
+    env:
+      VCVARSALL: C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat
     steps:
       - uses: actions/checkout@v6
+
+      - name: Verify MSVC toolchain for ${{ matrix.rid }}
+        shell: cmd
+        run: |
+          call "%VCVARSALL%" ${{ matrix.vcvars }} || exit /b 1
+          cl 2>&1 | findstr /C:"for ${{ matrix.cl_target }}"
+          if errorlevel 1 (
+            echo ERROR: vcvarsall ${{ matrix.vcvars }} did not select a cl.exe targeting ${{ matrix.cl_target }}
+            exit /b 1
+          )
 
       - name: Install SWIG
         run: choco install swig -y
@@ -44,7 +79,7 @@ jobs:
           # Compile all BCG729 C sources into a true static .lib (cmake produces a DLL import lib)
           $inc = "$env:GITHUB_WORKSPACE\bcg729-install\include"
           $lib = "$env:GITHUB_WORKSPACE\bcg729-install\lib\bcg729.lib"
-          cmd /c "`"C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat`" x64 && cd bcg729\src && cl /nologo /MD /O2 /DNDEBUG /DBCG729_STATIC /I..\include /I`"$inc`" /c *.c && lib /nologo /OUT:`"$lib`" *.obj"
+          cmd /c "`"$env:VCVARSALL`" ${{ matrix.vcvars }} && cd bcg729\src && cl /nologo /MD /O2 /DNDEBUG /DBCG729_STATIC /I..\include /I`"$inc`" /c *.c && lib /nologo /OUT:`"$lib`" *.obj"
           if ($LASTEXITCODE -ne 0) { throw "BCG729 build failed" }
           Write-Host "BCG729 static lib built:" (Get-Item $lib).Length "bytes"
 
@@ -57,7 +92,7 @@ jobs:
           CL: /I"${{ github.workspace }}\bcg729-install\include" /DBCG729_STATIC
         run: |
           # Build full solution; samples may fail to link but libraries will be produced
-          & msbuild pjproject\pjproject-vs14.sln /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+          & msbuild pjproject\pjproject-vs14.sln /p:Configuration=Release /p:Platform=${{ matrix.platform }} /m /v:minimal
           Write-Host "MSBuild exit code: $LASTEXITCODE (non-zero is OK - samples link errors expected)"
           # Don't fail the step — library .lib files are built before samples fail
           exit 0
@@ -65,8 +100,8 @@ jobs:
       - name: Recompile BCG729 codec wrapper (fix static linking)
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
-          cl /nologo /MD /O2 /DNDEBUG /D_LIB /DBCG729_STATIC ^
+          call "%VCVARSALL%" ${{ matrix.vcvars }}
+          cl /nologo /MD /O2 /DNDEBUG /D_LIB /DBCG729_STATIC ${{ matrix.cl_defs }} ^
              /I"pjproject\pjlib\include" ^
              /I"pjproject\pjlib-util\include" ^
              /I"pjproject\pjmedia\include" ^
@@ -101,9 +136,9 @@ jobs:
       - name: Compile SWIG wrapper object
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          call "%VCVARSALL%" ${{ matrix.vcvars }}
           cd pjproject\pjsip-apps\src\swig\csharp
-          cl /nologo /MD /EHsc /std:c++14 /O2 /DNDEBUG /DPJ_DLL=1 /DPJ_EXPORTING=1 ^
+          cl /nologo /MD /EHsc /std:c++14 /O2 /DNDEBUG /DPJ_DLL=1 /DPJ_EXPORTING=1 ${{ matrix.cl_defs }} ^
              /I"..\..\..\..\pjlib\include" ^
              /I"..\..\..\..\pjlib-util\include" ^
              /I"..\..\..\..\pjmedia\include" ^
@@ -126,7 +161,7 @@ jobs:
       - name: Link pjsua2.dll
         shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          call "%VCVARSALL%" ${{ matrix.vcvars }}
           cd pjproject\pjsip-apps\src\swig\csharp
           echo Linking with: %PJLIBS%
           link /nologo /DLL /OUT:pjsua2.dll pjsua2_wrap.obj ^
@@ -137,19 +172,34 @@ jobs:
                mswsock.lib ole32.lib user32.lib gdi32.lib advapi32.lib ^
                Secur32.lib Crypt32.lib
 
+      # msbuild failures are swallowed above, so a missing/wrong-arch library only
+      # shows up here. Make sure the DLL exists and is for the expected machine.
+      - name: Verify pjsua2.dll architecture
+        shell: cmd
+        run: |
+          call "%VCVARSALL%" ${{ matrix.vcvars }}
+          set DLL=pjproject\pjsip-apps\src\swig\csharp\pjsua2.dll
+          if not exist "%DLL%" exit /b 1
+          dumpbin /nologo /headers "%DLL%" | findstr /C:"machine"
+          rem pe_machine contains parentheses: keep it quoted and out of any ( ... ) block.
+          dumpbin /nologo /headers "%DLL%" | findstr /C:"${{ matrix.pe_machine }}"
+          if errorlevel 1 exit /b 1
+
       - name: Copy to runtimes
         shell: cmd
         run: |
-          mkdir src\PjSip.Net.Native.Win64\runtimes\win-x64\native 2>nul
-          copy pjproject\pjsip-apps\src\swig\csharp\pjsua2.dll src\PjSip.Net.Native.Win64\runtimes\win-x64\native\
+          mkdir src\PjSip.Net.Native.Win64\runtimes\${{ matrix.rid }}\native 2>nul
+          copy pjproject\pjsip-apps\src\swig\csharp\pjsua2.dll src\PjSip.Net.Native.Win64\runtimes\${{ matrix.rid }}\native\
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: native-win-x64
-          path: src/PjSip.Net.Native.Win64/runtimes/win-x64/native/pjsua2.dll
+          name: native-${{ matrix.rid }}
+          path: src/PjSip.Net.Native.Win64/runtimes/${{ matrix.rid }}/native/pjsua2.dll
 
+      # The generated C# is architecture-independent; upload it once.
       - name: Upload SWIG-generated C# sources
+        if: matrix.rid == 'win-x64'
         uses: actions/upload-artifact@v7
         with:
           name: swig-csharp-generated

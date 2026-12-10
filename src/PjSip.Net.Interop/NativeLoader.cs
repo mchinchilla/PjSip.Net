@@ -150,7 +150,13 @@ internal static class NativeLoader
     private static string GetPlatformRuntimesPath()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            return Path.Combine("runtimes", "win-x64", "native", "pjsua2.dll");
+        {
+            // ProcessArchitecture, not OSArchitecture: an x64 process running under
+            // emulation on Windows on Arm must load the x64 DLL.
+            string rid = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                ? "win-arm64" : "win-x64";
+            return Path.Combine("runtimes", rid, "native", "pjsua2.dll");
+        }
 
         // Mac Catalyst: runs on macOS but uses the iOS TFM — check before OSX.
         if (OperatingSystem.IsMacCatalyst() || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))

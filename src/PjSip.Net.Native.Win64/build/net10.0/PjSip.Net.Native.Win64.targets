@@ -2,13 +2,20 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
   <!--
-    PjSip.Net.Native.Win64 — copies the native pjsua2.dll to the output directory
-    so that the runtime can locate it via the default probing paths.
+    PjSip.Net.Native.Win64 — copies the native pjsua2.dll for both win-x64 and
+    win-arm64 to the output directory so that the runtime can locate the
+    correct binary via the default probing paths.
   -->
   <ItemGroup Condition="'$(TargetFramework)' != '' And $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
     <None Include="$(MSBuildThisFileDirectory)..\..\runtimes\win-x64\native\pjsua2.dll"
           Condition="Exists('$(MSBuildThisFileDirectory)..\..\runtimes\win-x64\native\pjsua2.dll')"
           Link="runtimes\win-x64\native\pjsua2.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
+
+    <None Include="$(MSBuildThisFileDirectory)..\..\runtimes\win-arm64\native\pjsua2.dll"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\..\runtimes\win-arm64\native\pjsua2.dll')"
+          Link="runtimes\win-arm64\native\pjsua2.dll"
           CopyToOutputDirectory="PreserveNewest"
           Visible="false" />
   </ItemGroup>

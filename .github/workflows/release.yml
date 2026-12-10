@@ -40,6 +40,8 @@ jobs:
           echo "Copying native binaries to runtimes directories..."
           cp native-dl/native-win-x64/pjsua2.dll \
              src/PjSip.Net.Native.Win64/runtimes/win-x64/native/
+          cp native-dl/native-win-arm64/pjsua2.dll \
+             src/PjSip.Net.Native.Win64/runtimes/win-arm64/native/
           cp native-dl/native-osx-arm64/libpjsua2.dylib \
              src/PjSip.Net.Native.MacOS/runtimes/osx-arm64/native/
           cp native-dl/native-osx-x64/libpjsua2.dylib \
@@ -127,23 +129,28 @@ jobs:
       - name: Verify native packages contain binaries
         shell: pwsh
         run: |
-          $checks = @{
-            "PjSip.Net.Native.Win64"    = "pjsua2.dll"
-            "PjSip.Net.Native.MacOS"    = "libpjsua2.dylib"
-            "PjSip.Net.Native.Android"  = "libpjsua2.so"
-            "PjSip.Net.Native.iOS"      = "libpjsua2.dylib"
+          # Full entry paths: a bare file-name match would pass a Win64 package
+          # that only carries one of its two architectures.
+          $checks = [ordered]@{
+            "PjSip.Net.Native.Win64"    = @("runtimes/win-x64/native/pjsua2.dll", "runtimes/win-arm64/native/pjsua2.dll")
+            "PjSip.Net.Native.MacOS"    = @("runtimes/osx-x64/native/libpjsua2.dylib", "runtimes/osx-arm64/native/libpjsua2.dylib")
+            "PjSip.Net.Native.Android"  = @("runtimes/android-arm64/native/libpjsua2.so")
+            "PjSip.Net.Native.iOS"      = @("runtimes/ios-arm64/native/libpjsua2.dylib")
           }
           $failed = $false
           foreach ($entry in $checks.GetEnumerator()) {
             $pkg = Get-ChildItem "artifacts/$($entry.Key).*.nupkg" | Select-Object -First 1
             if (-not $pkg) { Write-Error "Package not found: $($entry.Key)"; $failed = $true; continue }
-            $zipEntries = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName).Entries.FullName
-            $found = $zipEntries | Where-Object { $_ -like "*$($entry.Value)" }
-            if ($found) {
-              Write-Host "OK: $($pkg.Name) contains $found"
-            } else {
-              Write-Error "MISSING: $($pkg.Name) does not contain $($entry.Value)"
-              $failed = $true
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+            $zipEntries = $zip.Entries.FullName
+            $zip.Dispose()
+            foreach ($expected in $entry.Value) {
+              if ($zipEntries -contains $expected) {
+                Write-Host "OK: $($pkg.Name) contains $expected"
+              } else {
+                Write-Error "MISSING: $($pkg.Name) does not contain $expected"
+                $failed = $true
+              }
             }
           }
           if ($failed) { exit 1 }
