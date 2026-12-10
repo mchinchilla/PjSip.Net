@@ -3,6 +3,11 @@ name: Build Native Binaries
 on:
   workflow_dispatch:
   push:
+    # Branches only: GitHub does not evaluate `paths` for tag pushes, so without
+    # this every release tag kicked off a full native build. release.yml takes the
+    # latest successful native-build instead and never needs one of its own.
+    branches:
+      - '**'
     paths:
       - 'native/**'
       - '.github/workflows/native-build.yml'
