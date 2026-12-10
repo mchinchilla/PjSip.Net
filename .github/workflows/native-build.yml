@@ -9,6 +9,7 @@ on:
 
 jobs:
   build-windows:
+    name: build-windows (${{ matrix.rid }})
     # Both legs build on the x64 image: arm64 is cross-compiled with the
     # x64-hosted ARM64 MSVC toolset (vcvarsall x64_arm64), Platform=ARM64 in
     # pjproject-vs14.sln. Separate legs keep each pjproject clone's lib\ dirs
